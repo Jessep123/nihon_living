@@ -119,12 +119,13 @@ def split_both_rows(df):
 
     rows = []
 
+# Splitting out entries labelled both
     for _, row in df.iterrows():
         person = str(row.get("Person", "")).strip().casefold()
         category = str(row.get("Category", "")).strip().casefold()
 
         if person == "both":
-            jesse_share = 0.6 if category == "groceries" else 0.5
+            jesse_share = 0.66 if category == "groceries" else 0.5
 
             for name, share in [
                 ("Jesse", jesse_share),
@@ -139,6 +140,14 @@ def split_both_rows(df):
 
     return pd.DataFrame(rows, columns=df.columns).reset_index(drop=True)
 
+# Converting gas mileage to Yen cost based on Annies (Gas / 10) * 160 calculation
+
+    for _, row in df.iterrows():
+        if str(row.get("Category", "")).strip().casefold() == "gas":
+            mileage = pd.to_numeric(row.get("Price", pd.NA), errors="coerce")
+            if not pd.isna(mileage):
+                price_yen = (mileage / 10) * 160
+                df.at[_, "Price"] = price_yen
 
 def add_nzd_converted_column(df):
     """Convert each row's yen price to NZD using its date."""
