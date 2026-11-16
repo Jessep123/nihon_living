@@ -137,9 +137,6 @@ def split_both_rows(df):
                 rows.append(new_row)
         else:
             rows.append(row.copy())
-
-    return pd.DataFrame(rows, columns=df.columns).reset_index(drop=True)
-
 # Converting gas mileage to Yen cost based on Annies (Gas / 10) * 160 calculation
 
     for _, row in df.iterrows():
@@ -148,6 +145,9 @@ def split_both_rows(df):
             if not pd.isna(mileage):
                 price_yen = (mileage / 10) * 160
                 df.at[_, "Price"] = price_yen
+    return pd.DataFrame(rows, columns=df.columns).reset_index(drop=True)
+
+
 
 def add_nzd_converted_column(df):
     """Convert each row's yen price to NZD using its date."""
