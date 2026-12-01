@@ -380,8 +380,7 @@ with ui.layout_sidebar():
         choices=[
             "Weekly Summary",
             "Today", 
-            "Explore",
-            "Dataframe",
+            "Summary Stats"
         ],
         selected="Weekly Summary",
     )
