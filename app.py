@@ -547,39 +547,40 @@ with ui.layout_sidebar():
     with ui.panel_conditional("input.view == 'Summary Stats'"):
         with ui.layout_columns(fill=False):
             with ui.value_box(showcase=ui.img(src="7_11_bby.JPG", style="width: 100px; height: 100px; object-fit: cover; border-radius: 8px; margin-top: 10px;", showcase_layout="left center")):
-                "Daily Spend"
+                "Weekly Spend"
                 @render.express
-                def daily_spend():
-                    df = filtered_df()
-                    daily_total = df[df['Category'] != "Flights"].groupby("Date")["Price NZD"].sum()
-                    value = avg_calc(daily_total)
+                def weekly_spend():
+                    df = week_summary_df()
+                    weekly_total = df['Total']
+                    value = avg_calc(weekly_total)
                     f"${value:,.2f}"
 
             with ui.value_box(showcase=ui.img(src="chomp.jpeg", style="width: 100px; height: 100px; object-fit: cover; border-radius: 8px; margin-top: 10px;", showcase_layout="left center")):
-                "Daily Food"
+                "Weekly Groceries"
                 @render.express
-                def daily_food():
-                    df = filtered_df()
-                    daily_food = df[df['Category'] == 'Food'].groupby("Date")["Price NZD"].sum()
-                    value = avg_calc(daily_food)
+                def weekly_groceries():
+                    df = week_summary_df()
+                    weekly_groceries = df['Groceries']
+                    value = avg_calc(weekly_groceries)
                     f"${value:,.2f}"
 
             with ui.value_box(showcase=ui.img(src="nap.jpeg", style="width: 100px; height: 100px; object-fit: cover; border-radius: 8px; margin-top: 10px;", showcase_layout="left center")):
-                "Accom"
+                "Weekly Eating Out"
                 @render.express
-                def accom_av():
-                    df = filtered_df()
-                    accom = df[df['Category'] == 'Accom'].groupby("Date")["Price NZD"].sum()
-                    value = avg_calc(accom)
+                def weekly_eating_out():
+                    df = week_summary_df()
+                    weekly_eating_out = df['Eating Out']
+                    value = avg_calc(weekly_eating_out)
                     f"${value:,.2f}"
 
             with ui.value_box(showcase=ui.img(src="flight_socks.jpeg", style="width: 100px; height: 100px; object-fit: cover; border-radius: 8px; margin-top: 10px;", showcase_layout="left center")):
-                "Total"
+                "Weekly Misc"
                 @render.express
-                def flight_cost():
-                    df = filtered_df()
-                    cost = df["Price NZD"].sum()
-                    f"${cost:,.2f}"
+                def weekly_misc():
+                    df = week_summary_df()
+                    weekly_misc = df['Misc']
+                    value = avg_calc(weekly_misc)
+                    f"${value:,.2f}"
 
 
 # ================================================================================================================================
@@ -673,3 +674,30 @@ def week_df():
         ]
 
     return week_expenses
+
+@reactive.calc
+def week_summary_df():
+    df = filtered_df_person().copy()
+    df["Date"] = pd.to_datetime(df["Date"])
+
+    categories = ["gas", "groceries", "eating out", "misc"]
+
+    weekly_expenses = (
+        df[df["Category"].str.lower().isin(categories)]
+        .assign(
+            Category=lambda x: x["Category"].str.lower(),
+            Week=lambda x: x["Date"].dt.to_period("W").apply(lambda p: p.start_time),
+        )
+        .pivot_table(
+            index="Week",
+            columns="Category",
+            values="Price",
+            aggfunc="sum",
+            fill_value=0,
+        )
+        .reindex(columns=categories, fill_value=0)
+        .reset_index()
+        .sort_values("Week")
+    )
+
+    return weekly_expenses
