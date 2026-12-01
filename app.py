@@ -361,7 +361,7 @@ with ui.layout_sidebar():
             "who",
             "Which Person",
             ["Jesse", "Bridget"],
-            selected=["Jesse"],
+            selected="Jesse",
             inline=True,
         )
 
@@ -543,44 +543,54 @@ with ui.layout_sidebar():
 # Summary Stats Tab
 # ================================================================================================================================
 
-    with ui.panel_conditional("input.view == 'Summary Stats'"):
-        with ui.layout_columns(fill=False):
-            with ui.value_box(showcase=ui.img(src="7_11_bby.JPG", style="width: 100px; height: 100px; object-fit: cover; border-radius: 8px; margin-top: 10px;", showcase_layout="left center")):
-                "Weekly Spend"
-                @render.express
-                def weekly_spend():
-                    df = week_summary_df()
-                    weekly_total = df['Total']
-                    value = avg_calc(weekly_total)
-                    f"${value:,.2f}"
+    with ui.panel_conditional("input.view == 'Summary Stats'", class_="weekly-summary stats-summary"):
+        with ui.card(class_="weekly-category-card"):
+            ui.h5("Weekly spending statistics", class_="weekly-category-title")
 
-            with ui.value_box(showcase=ui.img(src="chomp.jpeg", style="width: 100px; height: 100px; object-fit: cover; border-radius: 8px; margin-top: 10px;", showcase_layout="left center")):
-                "Weekly Groceries"
-                @render.express
-                def weekly_groceries():
-                    df = week_summary_df()
-                    weekly_groceries = df['Groceries']
-                    value = avg_calc(weekly_groceries)
-                    f"${value:,.2f}"
-
-            with ui.value_box(showcase=ui.img(src="nap.jpeg", style="width: 100px; height: 100px; object-fit: cover; border-radius: 8px; margin-top: 10px;", showcase_layout="left center")):
-                "Weekly Eating Out"
-                @render.express
-                def weekly_eating_out():
-                    df = week_summary_df()
-                    weekly_eating_out = df['Eating Out']
-                    value = avg_calc(weekly_eating_out)
-                    f"${value:,.2f}"
-
-            with ui.value_box(showcase=ui.img(src="flight_socks.jpeg", style="width: 100px; height: 100px; object-fit: cover; border-radius: 8px; margin-top: 10px;", showcase_layout="left center")):
-                "Weekly Misc"
-                @render.express
-                def weekly_misc():
-                    df = week_summary_df()
-                    weekly_misc = df['Misc']
-                    value = avg_calc(weekly_misc)
-                    f"${value:,.2f}"
-
+            @render.ui
+            def stats_category_list():
+                df = week_summary_df()
+                average_label = "Mean" if input.avg_type() == "mean" else "Median"
+                colors = ["#2ca02c", "#1f77b4", "#ff7f0e", "#9467bd", "#a21414", "#17becf"]
+                rows = [
+                    ui.div(
+                        ui.span(class_="weekly-category-total-marker"),
+                        ui.span("Total", class_="weekly-category-name"),
+                        ui.span(
+                            f"NZ${avg_calc(df['Total']):,.2f}",
+                            class_="weekly-category-value",
+                        ),
+                        class_="weekly-category-row weekly-category-total",
+                    )
+                ]
+                category_values = sorted(
+                    [(category, avg_calc(df[category]))
+                     for category in ["Gas", "Groceries", "Eating Out", "Misc"]],
+                    key=lambda item: item[1],
+                    reverse=True,
+                )
+                for index, (category, value) in enumerate(category_values):
+                    rows.append(
+                        ui.div(
+                            ui.span(
+                                class_="weekly-category-dot",
+                                style=f"background-color: {colors[index % len(colors)]};",
+                            ),
+                            ui.span(category, class_="weekly-category-name"),
+                            ui.span(f"NZ${value:,.2f}", class_="weekly-category-value"),
+                            class_="weekly-category-row",
+                        )
+                    )
+                return ui.div(
+                    ui.p(f"{average_label} per week · NZD", class_="text-muted"),
+                    ui.div(*rows, class_="weekly-category-list"),
+                    ui.p(
+                        "Based on the selected person and date range. Weeks with no spending "
+                        "count as zero; partial weeks include only the selected dates. "
+                        "Total includes all categories. Category medians may not add up to the total median.",
+                        class_="text-muted small",
+                    ),
+                )
 
 # ================================================================================================================================
 # Reactive calcs and functions
@@ -628,7 +638,7 @@ def currency_symbol():
 def reset_filters():
     ui.update_date_range("date_range", start=min_date, end=max_date)
     ui.update_date("today_date", value=date.today())
-    ui.update_checkbox_group("who", selected=["Jesse"])
+    ui.update_radio_buttons("who", selected="Jesse")
     ui.update_radio_buttons("avg_type", selected = "mean")
 
 
@@ -676,27 +686,37 @@ def week_df():
 
 @reactive.calc
 def week_summary_df():
-    df = filtered_df_person().copy()
-    df["Date"] = pd.to_datetime(df["Date"])
-
+    df = filtered_df().copy()
     categories = ["gas", "groceries", "eating out", "misc"]
+    display_names = {
+        "gas": "Gas",
+        "groceries": "Groceries",
+        "eating out": "Eating Out",
+        "misc": "Misc",
+    }
 
-    weekly_expenses = (
-        df[df["Category"].str.lower().isin(categories)]
-        .assign(
-            Category=lambda x: x["Category"].str.lower(),
-            Week=lambda x: x["Date"].dt.to_period("W").apply(lambda p: p.start_time),
-        )
-        .pivot_table(
-            index="Week",
-            columns="Category",
-            values="Price",
-            aggfunc="sum",
-            fill_value=0,
-        )
-        .reindex(columns=categories, fill_value=0)
-        .reset_index()
-        .sort_values("Week")
-    )
+    # Include every calendar week touched by the selected date range.
+    selected_range = input.date_range()
+    start_date, end_date = selected_range if selected_range else (min_date, max_date)
+    first_week = pd.Timestamp(start_date).to_period("W-SUN").start_time
+    last_week = pd.Timestamp(end_date).to_period("W-SUN").start_time
+    weeks = pd.date_range(first_week, last_week, freq="W-MON", name="Week")
+    result = pd.DataFrame(0.0, index=weeks, columns=["Total", *display_names.values()])
 
-    return weekly_expenses
+    if not df.empty:
+        df["Category"] = df["Category"].astype("string").str.strip().str.lower()
+        df["Week"] = df["Date"].dt.to_period("W-SUN").dt.start_time
+
+        # Total spending includes every category, including uncategorized entries.
+        result["Total"] = df.groupby("Week")["Price NZD"].sum().reindex(weeks, fill_value=0)
+        category_totals = (
+            df[df["Category"].isin(categories)]
+            .groupby(["Week", "Category"])["Price NZD"]
+            .sum()
+            .unstack("Category", fill_value=0)
+            .reindex(index=weeks, columns=categories, fill_value=0)
+            .rename(columns=display_names)
+        )
+        result[list(display_names.values())] = category_totals
+
+    return result.reset_index()

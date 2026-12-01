@@ -113,40 +113,31 @@ def get_google_sheet_data():
 # ---------------------------------------------------------------------------
 
 def split_both_rows(df):
-    """
-    Split shared expenses: groceries 60/40, everything else 50/50.
-    """
+    """Convert gas kilometres to yen, then split shared expenses."""
+    df = df.copy()
+    df["Price"] = pd.to_numeric(df["Price"], errors="coerce").astype("float64")
+
+    gas_mask = (
+        df["Category"].astype("string").str.strip().str.casefold().eq("gas").fillna(False)
+    )
+    df.loc[gas_mask, "Price"] = (df.loc[gas_mask, "Price"] / 10) * 160
 
     rows = []
-
-# Splitting out entries labelled both
     for _, row in df.iterrows():
         person = str(row.get("Person", "")).strip().casefold()
         category = str(row.get("Category", "")).strip().casefold()
 
         if person == "both":
             jesse_share = 0.66 if category == "groceries" else 0.5
-
-            for name, share in [
-                ("Jesse", jesse_share),
-                ("Bridget", 1 - jesse_share),
-            ]:
+            for name, share in [("Jesse", jesse_share), ("Bridget", 1 - jesse_share)]:
                 new_row = row.copy()
                 new_row["Person"] = name
                 new_row["Price"] = row["Price"] * share
                 rows.append(new_row)
         else:
             rows.append(row.copy())
-# Converting gas mileage to Yen cost based on Annies (Gas / 10) * 160 calculation
 
-    for _, row in df.iterrows():
-        if str(row.get("Category", "")).strip().casefold() == "gas":
-            mileage = pd.to_numeric(row.get("Price", pd.NA), errors="coerce")
-            if not pd.isna(mileage):
-                price_yen = (mileage / 10) * 160
-                df.at[_, "Price"] = price_yen
     return pd.DataFrame(rows, columns=df.columns).reset_index(drop=True)
-
 
 
 def add_nzd_converted_column(df):
